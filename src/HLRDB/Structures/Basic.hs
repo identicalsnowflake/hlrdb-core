@@ -11,6 +11,7 @@ import HLRDB.Primitives.Redis
 import HLRDB.Internal
 import Data.ByteString (ByteString)
 import Data.ByteString.Char8 (pack)
+import Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.HashMap.Strict as HM
 
 
@@ -37,7 +38,7 @@ mget :: MonadRedis m => Q a -> m a
 mget = \(Q f) -> unsafePartsOf f (liftRedis . mget') ()
   where
     mget' [] = pure []
-    mget' xs = Redis.mget xs >>= \case
+    mget' (x : xs) = Redis.mget (x :| xs) >>= \case
       Left e -> fail (show e)
       Right vs -> pure vs
 
@@ -45,17 +46,17 @@ mget = \(Q f) -> unsafePartsOf f (liftRedis . mget') ()
 set :: MonadRedis m => RedisStructure (BASIC w) a b -> a -> b -> m ()
 set (RKeyValue (E k e _)) a b = liftRedis $ case e b of
   Just bs -> ignore $ Redis.set (k a) bs
-  Nothing -> ignore $ del [ k a ]
+  Nothing -> ignore $ del (k a :| [])
 set (RKeyValueInteger k e _) a i = liftRedis $ ignore $ Redis.set (k a) (pack $ show (e i))
 set (RKeyValueByteString k) a b = liftRedis $ if b == mempty
-  then ignore $ Redis.del [ k a ]
+  then ignore $ Redis.del (k a :| [])
   else ignore $ Redis.set (k a) b
 
 -- | Convenient alias for setting a value for an optional path
 set' :: MonadRedis m => RedisBasic a (Maybe b) -> a -> b -> m ()
 set' (RKeyValue (E k e _)) a b = liftRedis $ case e (Just b) of
   Just bs -> ignore $ Redis.set (k a) bs
-  Nothing -> ignore $ del [ k a ]
+  Nothing -> ignore $ del (k a :| [])
 
 -- | Construct a query to be used with @mset@. The @MSET@ type is a @Monoid@, so you may combine many of these together before executing the batch with the @mset@ command.
 liftqs :: RedisStructure (BASIC w) a b -> (a , b) -> MSET
@@ -76,19 +77,19 @@ mset = go . flip runMSET []
         f (x , Just y) = Right (x , y)
 
     mdel' [] = pure 0
-    mdel' xs = unwrap $ liftRedis $ Redis.del xs
+    mdel' (x : xs) = unwrap $ liftRedis $ Redis.del (x :| xs)
     
     mset' [] = pure Ok
-    mset' xs = unwrap $ liftRedis $ Redis.mset xs
+    mset' (x : xs) = unwrap $ liftRedis $ Redis.mset (x :| xs)
 
 -- | Set a value together with a given expiration timeout (in seconds).
 setex :: MonadRedis m => RedisStructure (BASIC w) a b -> a -> Integer -> b -> m ()
 setex (RKeyValue (E k e _)) a t b = liftRedis $ case e b of
   Just bs -> ignore $ Redis.setex (k a) t bs
-  Nothing -> ignore $ del [ k a ]
+  Nothing -> ignore $ del (k a :| [])
 setex (RKeyValueInteger k e _) a t i = liftRedis $ ignore $ Redis.setex (k a) t (pack $ show (e i))
 setex (RKeyValueByteString k) a t b = liftRedis $ if b == mempty
-  then ignore $ Redis.del [ k a ]
+  then ignore $ Redis.del (k a :| [])
   else ignore $ Redis.setex (k a) t b
 
 -- | Increment an Integer in Redis. Empty values are treated as 0.

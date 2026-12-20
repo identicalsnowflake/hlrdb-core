@@ -21,6 +21,7 @@ module HLRDB.Internal
        ) where
 
 import Data.Functor.Identity
+import Data.List.NonEmpty (NonEmpty (..))
 import Database.Redis
 import Data.ByteString hiding (foldr)
 import HLRDB.Primitives.Redis
@@ -88,16 +89,16 @@ ignore = fmap (const ())
 
 -- Redis does not treat treat zero cases properly, so use this to fix the algebra
 {-# INLINE fixEmpty #-}
-fixEmpty :: (MonadRedis m , Monoid e, Traversable t) => ([ b ] -> Redis e) -> (a -> b) -> t a -> m e
+fixEmpty :: (MonadRedis m , Monoid e, Traversable t) => (NonEmpty b -> Redis e) -> (a -> b) -> t a -> m e
 fixEmpty f e t = case foldr ((:) . e) [] t of
   [] -> pure mempty
-  xs -> liftRedis $ f xs
+  x : xs -> liftRedis $ f (x :| xs)
 
 {-# INLINE fixEmpty' #-}
-fixEmpty' :: (MonadRedis m, Traversable t, Integral i) => ([ b ] -> Redis i) -> (a -> b) -> t a -> m i
+fixEmpty' :: (MonadRedis m, Traversable t, Integral i) => (NonEmpty b -> Redis i) -> (a -> b) -> t a -> m i
 fixEmpty' f e t = case foldr ((:) . e) [] t of
   [] -> pure 0
-  xs -> liftRedis $ f xs
+  x : xs -> liftRedis $ f (x :| xs)
 
 {-# INLINE foldM #-}
 foldM :: Foldable t => (a -> b) -> t a -> [ b ]

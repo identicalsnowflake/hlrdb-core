@@ -21,6 +21,7 @@ module HLRDB.Structures.SSet
        ) where
 
 import Control.Lens
+import Data.Foldable (toList)
 import Data.Maybe (isJust)
 import Database.Redis as Redis
 import HLRDB.Primitives.Redis
@@ -57,7 +58,7 @@ zscore p@(RSortedSet (E _ e _) _) k =
 -- | Add items and scores
 zadd :: (MonadRedis m , Traversable t) => RedisSSet a b -> a -> t (Double,b) -> m (ActionPerformed Creation)
 zadd p@(RSortedSet (E _ e _) _) k t = do
-  i <- fixEmpty' (unwrap . Redis.zadd (primKey p k)) (over _2 (runIdentity . e)) t
+  i <- fixEmpty' (unwrap . Redis.zadd (primKey p k) . toList) (over _2 (runIdentity . e)) t
   !_ <- trimSortedSet p k i
   pure $ FreshlyCreated (fromIntegral i)
 
@@ -65,7 +66,7 @@ zadd p@(RSortedSet (E _ e _) _) k t = do
 zupdate :: MonadRedis m => RedisSSet a b -> a -> (Double -> Double) -> m ()
 zupdate p k f = let key = primKey p k in
   unwrap (zrangeWithscores key 0 (-1)) >>=
-  fixEmpty (ignore . unwrap . Redis.zadd key . fmap (\(bs,s) -> (f s , bs))) id
+  fixEmpty (ignore . unwrap . Redis.zadd key . toList . fmap (\(bs,s) -> (f s , bs))) id
 
 -- | Retrieve the given range of best-performing elements. Range is inclusive, just as with Haskell's [ 1 .. 5 ] notation, and it is 0-based, which means [ 0 .. 4 ] is what corresponds to the English phrase "Best 5."
 zbest :: MonadRedis m => RedisSSet a b -> a -> Integer -> Integer -> m [ b ]
