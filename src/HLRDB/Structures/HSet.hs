@@ -5,6 +5,7 @@ module HLRDB.Structures.HSet where
 import Database.Redis as Redis
 import HLRDB.Primitives.Redis
 import HLRDB.Internal
+import Data.List.NonEmpty (NonEmpty (..))
 import Control.Monad.State
 
 -- I wanted to only have the list get/set commands, but ultimately
@@ -52,7 +53,9 @@ hmget p@(RHSet (E _ _ d) (HSET e _)) k t = do
 hset :: MonadRedis m => RedisHSet a s b -> a -> s -> b -> m (ActionPerformed Creation)
 hset p@(RHSet (E _ eb _) (HSET e _)) k s =
     unwrapCreated
-  . Redis.hset (primKey p k) (e s)
+  . Redis.hset (primKey p k)
+  . (:| [])
+  . (,) (e s)
   . runIdentity
   . eb
 

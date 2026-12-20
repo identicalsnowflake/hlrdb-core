@@ -25,6 +25,7 @@ module HLRDB.Structures.List
 import Database.Redis as Redis
 import HLRDB.Primitives.Redis
 import HLRDB.Internal
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromJust)
 
 
@@ -48,10 +49,10 @@ addItem toTheEnd p@(RList (E _ e _) trimScheme) k bs' =
   let bs = foldr (:) [] bs' in
   case bs of
   [] -> pure ()
-  _ -> do
+  b : rest -> do
        let method = if toTheEnd then rpush else lpush
        let key = primKey p k
-       itemCount <- unwrap $ method key (fmap (runIdentity . e) bs)
+       itemCount <- unwrap $ method key (fmap (runIdentity . e) (b :| rest))
        case trimScheme of
          Just (TrimScheme maxItemCount prob) -> fmap (const ()) $ liftRedis $ probIO prob $
            if itemCount > maxItemCount
@@ -120,7 +121,7 @@ blpop p@(RList (E e _ d) _) ts t = case foldr (\x a -> (e x , x) : a) [] ts of
 brpop :: (MonadRedis m , Traversable t) => RedisList a b -> t a -> Integer -> m (Maybe (a , b))
 brpop p@(RList (E e _ d) _) ts t = case foldr (\x a -> (e x , x) : a) [] ts of
   [] -> pure Nothing
-  xs ->
+  xs@(x0 : rest) ->
     let f (x , b) = (fromJust (lookup x xs) , (d . pure) b) in
-    (fmap . fmap . fmap) f unwrap $ Redis.brpop (primKey p . snd <$> xs) t
+    (fmap . fmap . fmap) f unwrap $ Redis.brpop (primKey p . snd <$> (x0 :| rest)) t
 
